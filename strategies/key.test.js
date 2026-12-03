@@ -4,7 +4,16 @@ const { describe, it, beforeEach, afterEach, mock } = require('node:test'),
   assert = require('node:assert/strict'),
   passport = require('passport'),
   key = require('./key'),
-  call = apikey => new Promise(resolve => key.apiCallback(apikey, (...args) => resolve(args)));
+  call = apikey => new Promise(resolve => key.apiCallback(apikey, (...args) => resolve(args))),
+  // runs a strategy the way passport does: on an object created from it, with the actions passport adds
+  authenticate = (strategy, headers) => new Promise(resolve => {
+    const attempt = Object.create(strategy);
+
+    ['success', 'fail', 'error'].forEach(action => {
+      attempt[action] = (...args) => resolve([action, ...args]);
+    });
+    attempt.authenticate({ headers }, { session: false });
+  });
 
 describe('key strategy', () => {
   const original = process.env.CLAY_ACCESS_KEY;
@@ -49,6 +58,33 @@ describe('key strategy', () => {
     });
   });
 
+  describe('APIKeyStrategy', () => {
+    const strategy = new key.APIKeyStrategy(key.apiCallback);
+
+    it('lets in the key after Token, in any case, as an admin', async () => {
+      for (const authorization of ['Token 123', 'token 123', 'TOKEN 123']) {
+        assert.deepEqual(await authenticate(strategy, { authorization }), ['success', { provider: 'apikey', auth: 'admin' }, undefined], authorization);
+      }
+    });
+
+    it('fails with 400 without a header, or with one that is not Token, one space and a key', async () => {
+      assert.deepEqual(await authenticate(strategy, {}), ['fail', { message: 'Missing credentials' }, 400]);
+      for (const authorization of ['token  123', 'Bearer 123', 'token ', 'Token', 'Token 123 456', '']) {
+        assert.deepEqual(await authenticate(strategy, { authorization }), ['fail', { message: 'Missing credentials' }, 400], authorization);
+      }
+    });
+
+    it('fails a wrong key with the message of apiCallback', async () => {
+      assert.deepEqual(await authenticate(strategy, { authorization: 'Token 456' }), ['fail', { message: 'Unknown apikey: 456' }]);
+    });
+
+    it('passes on an error of the verify callback', async () => {
+      const error = new Error('down');
+
+      assert.deepEqual(await authenticate(new key.APIKeyStrategy((apikey, done) => done(error)), { authorization: 'Token 123' }), ['error', error]);
+    });
+  });
+
   describe('createAPIKeyStrategy', () => {
     it('registers the apikey strategy with passport', () => {
       const use = mock.method(passport, 'use', () => {});
@@ -56,7 +92,8 @@ describe('key strategy', () => {
       key();
       assert.equal(use.mock.callCount(), 1);
       assert.equal(use.mock.calls[0].arguments[0], 'apikey');
-      assert.equal(use.mock.calls[0].arguments[1].name, 'http-header-token');
+      assert.ok(use.mock.calls[0].arguments[1] instanceof key.APIKeyStrategy);
+      assert.equal(use.mock.calls[0].arguments[1].name, 'apikey');
       use.mock.restore();
     });
   });

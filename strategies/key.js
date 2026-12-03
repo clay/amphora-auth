@@ -2,7 +2,6 @@
 
 const { createHash, timingSafeEqual } = require('crypto'),
   passport = require('passport'),
-  APIKeyStrategy = require('passport-http-header-token').Strategy,
   { getAuthUrl, getPathOrBase, generateStrategyName } = require('../utils');
 
 /**
@@ -32,12 +31,50 @@ function apiCallback(apikey, done) {
 }
 
 /**
+ * a passport strategy for api keys sent as `Authorization: Token <key>`
+ */
+class APIKeyStrategy extends passport.Strategy {
+  /**
+   * @param {function} verify called with the key and a callback that takes (err, user, info)
+   */
+  constructor(verify) {
+    super();
+    this.name = 'apikey';
+    this._verify = verify;
+  }
+
+  /**
+   * fails with 400 unless the header splits on single spaces into a scheme and the key. The scheme only has to start
+   * with token, in any case, because clients send `token <key>` as well
+   * @param {object} req
+   */
+  authenticate(req) {
+    const parts = req.headers.authorization ? req.headers.authorization.split(' ') : [],
+      key = parts.length === 2 && /^Token/i.test(parts[0]) && parts[1];
+
+    if (!key) {
+      this.fail({ message: 'Missing credentials' }, 400);
+    } else {
+      this._verify(key, (err, user, info) => {
+        if (err) {
+          this.error(err);
+        } else if (user) {
+          this.success(user, info);
+        } else {
+          this.fail(info);
+        }
+      });
+    }
+  }
+}
+
+/**
  * api key strategy
  * matches against the CLAY_ACCESS_KEY env variable
  * @param {object} site
  */
 function createAPIKeyStrategy() {
-  passport.use('apikey', new APIKeyStrategy({}, apiCallback));
+  passport.use('apikey', new APIKeyStrategy(apiCallback));
 }
 
 /**
@@ -63,3 +100,4 @@ module.exports.addAuthRoutes = addAuthRoutes;
 
 // For testing purposes
 module.exports.apiCallback = apiCallback;
+module.exports.APIKeyStrategy = APIKeyStrategy;
