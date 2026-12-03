@@ -183,6 +183,14 @@ describe('integration', () => {
       assert.deepEqual((await app.request('GET', '/page?edit=true', { headers: key })).body, { user: 'apikey', auth: 'admin' });
     });
 
+    it('takes the scheme in any case', async () => {
+      const app = await make();
+
+      for (const authorization of ['Token test-key', 'TOKEN test-key']) {
+        assert.deepEqual((await app.request('PUT', '/api/thing', { headers: { authorization }, body: {} })).body, { ok: 'write' }, authorization);
+      }
+    });
+
     it('keeps no session for it', async () => {
       const app = await make();
 
@@ -195,7 +203,7 @@ describe('integration', () => {
         wrong = await app.request('PUT', '/api/thing', { headers: { authorization: 'token nope' }, body: {}, keepCookies: false });
 
       assert.deepEqual([wrong.status, wrong.body], [401, 'Unauthorized']);
-      for (const authorization of ['token ', 'Bearer test-key', 'Basic dGVzdC1rZXk6', 'token']) {
+      for (const authorization of ['token ', 'token  test-key', 'Bearer test-key', 'Basic dGVzdC1rZXk6', 'token']) {
         const res = await app.request('PUT', '/api/thing', { headers: { authorization }, body: {}, keepCookies: false });
 
         assert.deepEqual([res.status, res.body], [400, 'Bad Request'], authorization);
