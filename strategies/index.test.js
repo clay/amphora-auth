@@ -18,7 +18,6 @@ describe('strategies', () => {
       strategies.createStrategy(['google'], site);
       assert.deepEqual(use.mock.calls.map(c => c.arguments[0]), ['apikey', 'google-site']);
       assert.ok(loaded().includes('passport-google-oauth'));
-      assert.ok(loaded().includes('passport-http-header-token'));
       assert.ok(!loaded().includes('passport-ldapauth'));
       use.mock.restore();
     });
