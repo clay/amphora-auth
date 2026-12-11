@@ -15,6 +15,7 @@ const passport = require('passport'),
   { withAuthLevel } = require('./services/auth'),
   { setDb } = require('./services/storage'),
   { setBus } = require('./controllers/users'),
+  busService = require('./services/bus'),
   { isEmpty, includes } = require('./lib/helpers'),
   log = require('./services/logger').setup({ file: __filename }),
   KEEPS_SESSION_INFO = Symbol('keepsSessionInfo');
@@ -340,6 +341,7 @@ function init({ router, providers, store, site, storage, bus }) {
 
   setDb(storage);
   setBus(bus);
+  busService.setBus(bus);
 
   const currentProviders = getProviders(providers, site);
 

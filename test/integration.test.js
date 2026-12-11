@@ -300,6 +300,20 @@ describe('integration', () => {
       assert.deepEqual(JSON.parse(app.storage.data.get(`/_users/${encode('google.user@example.com', 'google')}`)), { username: 'google.user@example.com', provider: 'google', auth: 'admin', imageUrl: 'http://img/1.png', name: 'G User' });
     });
 
+    it('tells the bus about the name and image it saves the first time, once, as it does for a new user', async () => {
+      const app = await make({ providers: ['google', 'apikey'], googleProfile: { sub: '1', email: 'google.user@example.com', name: 'G User', picture: 'http://img/1.png' } }),
+        uid = `/_users/${encode('google.user@example.com', 'google')}`;
+
+      await app.request('GET', '/_auth/google/callback?code=abc');
+      await app.request('GET', '/_auth/logout');
+      await app.request('GET', '/_auth/google/callback?code=abc');
+
+      assert.deepEqual(app.published, [['saveUser', {
+        key: uid,
+        value: { username: 'google.user@example.com', provider: 'google', auth: 'admin', imageUrl: 'http://img/1.png', name: 'G User', _ref: uid }
+      }]]);
+    });
+
     it('goes back to the login page when the user is not a user here', async () => {
       const app = await make({ providers: ['google', 'apikey'], googleProfile: { sub: '2', email: 'stranger@example.com' } }),
         callback = await app.request('GET', '/_auth/google/callback?code=abc'),
