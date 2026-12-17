@@ -54,6 +54,8 @@ And import the configuration using [claycli](https://github.com/clay/claycli):
 cat user.yml | clay import -k <local_api_key> -y localhost
 ```
 
+Creating or removing a user through `/_users`, and a sign in that saves a user's name and picture for the first time, publish `saveUser` or `deleteUser` on Amphora's bus, so services that keep their own copy of the users (like amphora-search) stay up to date. What a sign in publishes never includes a password hash.
+
 ### Which requests need a sign in
 
 Edit mode (`?edit=true`) and every method other than `GET`, `HEAD` and `OPTIONS` need a sign in (or an API key), except routes whose path contains `/_auth`: the sign in routes, and routes you name that way so they stay open (for example a webhook at `/hooks/_auth/notify`). Only the path that express routes the request on counts, not the query string. A route that stays open this way runs for anyone, so it has to check `req.user` (or use `withAuthLevel`) itself before it changes anything.

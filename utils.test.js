@@ -153,11 +153,13 @@ describe('utils', () => {
       run = (props, prof, req = {}) => new Promise(resolve => {
         utils.verify(props)(req, null, null, prof, (...args) => resolve(args));
       });
-    let db;
+    let db, published;
 
     beforeEach(() => {
       db = createStorage({ [uid]: { username: 'foo@example.com', provider: 'google', auth: 'admin' } });
       utils.setDb(db);
+      published = [];
+      utils.setBus({ publish: (...args) => published.push(args) });
     });
 
     it('throws if the profile has no username', () => {
@@ -184,6 +186,29 @@ describe('utils', () => {
       assert.equal(JSON.parse(db.data.get(uid)).name, 'From Google');
       await run({ ...properties, name: 'displayName' }, { ...profile, displayName: 'Changed' });
       assert.equal(JSON.parse(db.data.get(uid)).name, 'From Google');
+    });
+
+    it('tells the bus about the name and image when it saves them, and only then', async () => {
+      const props = { ...properties, name: 'displayName', imageUrl: 'photo' };
+
+      await run(props, { ...profile, displayName: 'From Google', photo: 'http://img' });
+      await run(props, { ...profile, displayName: 'Changed', photo: 'http://other' });
+      await run(props, profile, { user: {} }); // already signed in: nothing is saved
+
+      assert.deepEqual(published, [['saveUser', {
+        key: uid,
+        value: { username: 'foo@example.com', provider: 'google', auth: 'admin', imageUrl: 'http://img', name: 'From Google', _ref: uid }
+      }]]);
+    });
+
+    it('leaves the password out of what it tells the bus', async () => {
+      const localUid = `/_users/${utils.encode('bob', 'local')}`;
+
+      db.data.set(localUid, JSON.stringify({ username: 'bob', provider: 'local', auth: 'admin', password: hash }));
+      await run({ username: 'username', password: 'password', provider: 'local' }, { username: 'bob', password: 'secret' });
+
+      assert.deepEqual(published, [['saveUser', { key: localUid, value: { username: 'bob', provider: 'local', auth: 'admin', imageUrl: '', name: '', _ref: localUid } }]]);
+      assert.equal(JSON.parse(db.data.get(localUid)).password, hash); // still stored
     });
 
     it('says the user was not found', async () => {

@@ -5,9 +5,10 @@ const fs = require('fs'),
   handlebars = require('handlebars'),
   references = require('./services/references'),
   { isValidPassword } = require('./services/encrypt'),
-  { get, defaults, capitalize } = require('./lib/helpers');
+  { get, defaults, capitalize, omit } = require('./lib/helpers');
 
-let db = require('./services/storage');
+let db = require('./services/storage'),
+  bus = require('./services/bus');
 
 /**
  * encode username and provider to base64
@@ -76,8 +77,11 @@ function verify(properties) {
 
     if (!req.user) {
       // first time logging in! update the user data
+      let changed = false;
+
       return db.get(uid)
         .then(data => {
+          changed = data.imageUrl === undefined || data.name === undefined;
           // only update the user data if the property doesn't exist (name might have been changed through the kiln UI)
           return defaults(data, {
             imageUrl: imageUrl,
@@ -87,6 +91,11 @@ function verify(properties) {
         .then(data => {
           return db.put(uid, JSON.stringify(data))
             .then(() => {
+              if (changed) {
+                // tell the services that keep their own copy of the users (search) about the name and image
+                bus.publish('saveUser', { key: uid, value: { ...omit(data, ['password']), _ref: uid } });
+              }
+
               if (password && !isValidPassword(data, password)) {
                 return done(null, false, { message: 'Invalid Password' });
               }
@@ -247,5 +256,6 @@ module.exports.getUri = getUri;
 
 // For testing purposes
 module.exports.setDb = mock => db = mock;
+module.exports.setBus = mock => bus = mock;
 module.exports.removeQueryString = removeQueryString;
 module.exports.removeExtension = removeExtension;
