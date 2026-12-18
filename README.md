@@ -117,7 +117,7 @@ Don't combine it with `CLAY_SESSION_REGENERATE` when the provider's callback is 
 
 ## Requirements
 
-Node 26.12.1 or later. The Google, LDAP, local and API key strategies are loaded when a site uses them, so only the ones in use are loaded. LDAP also needs the optional `passport-ldapauth` package (see above).
+Node 26.15.1 or later. The Google, LDAP, local and API key strategies are loaded when a site uses them, so only the ones in use are loaded. LDAP also needs the optional `passport-ldapauth` package (see above).
 
 ## License
 
